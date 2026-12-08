@@ -290,9 +290,22 @@ pub(crate) fn compile_java_sources(
     // and leaves the reader to find the pair inside it. Everything handed to d8
     // has to be here: a Kotlin app that also lists `kotlin-stdlib` in
     // `android_libs` gets the toolchain's own stdlib added to the dex, and that
-    // pair is a duplicate the check would otherwise miss.
+    // pair is a duplicate the check would otherwise miss. When the resolved
+    // `android_libs` graph already carries a kotlin-stdlib, the toolchain's
+    // copy stays compile-only: pinning one version for the family (the BOM
+    // platform) makes the resolved jar the runtime one.
+    let stdlib_in_libs = jar_files.iter().any(|jar| {
+        jar.file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("kotlin-stdlib"))
+    });
+    let dex_stdlib = if stdlib_in_libs {
+        None
+    } else {
+        kotlin_stdlib_jar.clone()
+    };
     let mut dexed: Vec<PathBuf> = jar_files.clone();
-    dexed.extend(kotlin_stdlib_jar.iter().cloned());
+    dexed.extend(dex_stdlib.iter().cloned());
     let duplicates = rndk::maven::duplicate_classes(&dexed).unwrap_or_default();
     if !duplicates.is_empty() {
         let mut report = String::new();
@@ -324,7 +337,7 @@ pub(crate) fn compile_java_sources(
     for jar_file in &jar_files {
         d8.arg(jar_file);
     }
-    if let Some(ref stdlib_jar) = kotlin_stdlib_jar {
+    if let Some(ref stdlib_jar) = dex_stdlib {
         d8.arg(stdlib_jar);
     }
     if !d8.status()?.success() {
