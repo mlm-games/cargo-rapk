@@ -131,6 +131,11 @@ impl AndroidManifest {
             self.application.app_component_factory =
                 library.application.app_component_factory.clone();
         }
+        // One network security config wins, and it is the app's own when declared.
+        if self.application.network_security_config.is_none() {
+            self.application.network_security_config =
+                library.application.network_security_config.clone();
+        }
 
         for uses_library in &library.application.uses_library {
             if !self
@@ -558,6 +563,8 @@ pub fn parse_library_manifest(xml: &str) -> Result<LibraryManifest, String> {
             ("manifest", "application") => {
                 manifest.application.app_component_factory =
                     get(&attrs, "appComponentFactory").map(str::to_owned);
+                manifest.application.network_security_config =
+                    get(&attrs, "networkSecurityConfig").map(str::to_owned);
             }
             ("application", "uses-library") => {
                 manifest.application.uses_library.push(UsesLibrary {
@@ -816,6 +823,11 @@ pub struct Application {
     )]
     pub uses_cleartext_traffic: Option<bool>,
     #[serde(
+        rename(serialize = "@android:networkSecurityConfig"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub network_security_config: Option<String>,
+    #[serde(
         rename(serialize = "@android:enableOnBackInvokedCallback"),
         skip_serializing_if = "Option::is_none"
     )]
@@ -876,6 +888,7 @@ impl Default for Application {
             label: String::new(),
             extract_native_libs: None,
             uses_cleartext_traffic: None,
+            network_security_config: None,
             enable_on_back_invoked_callback: None,
             request_legacy_external_storage: None,
             allow_native_heap_pointer_tagging: None,
@@ -1675,7 +1688,7 @@ mod library_manifest_tests {
   <uses-permission android:name="android.permission.WAKE_LOCK" />
   <uses-feature android:name="android.hardware.vulkan.version" android:version="0x400003" />
   <grant-uri-permission android:name="content://media" />
-  <application>
+  <application android:networkSecurityConfig="@xml/lib_network_security_config">
     <service
         android:name="androidx.lib.AlarmService"
         android:exported="false"
@@ -1739,6 +1752,30 @@ mod library_manifest_tests {
         );
         assert_eq!(app.grant_uri_permission.len(), 1);
         assert_eq!(app.grant_uri_permission[0].uri, "content://media");
+    }
+
+    #[test]
+    fn network_security_config_is_merged_from_library() {
+        let app = merged();
+        assert_eq!(
+            app.application.network_security_config.as_deref(),
+            Some("@xml/lib_network_security_config")
+        );
+
+        let library = parse_library_manifest(LIBRARY)
+            .expect("library parses")
+            .manifest;
+        let mut app = AndroidManifest {
+            package: "com.example.app".into(),
+            ..Default::default()
+        };
+        app.application.network_security_config =
+            Some("@xml/app_network_security_config".into());
+        app.merge_library(&library, "com.example.app");
+        assert_eq!(
+            app.application.network_security_config.as_deref(),
+            Some("@xml/app_network_security_config")
+        );
     }
 
     #[test]
