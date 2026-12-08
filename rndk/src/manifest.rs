@@ -138,6 +138,32 @@ impl AndroidManifest {
             self.application.network_security_config =
                 library.application.network_security_config.clone();
         }
+        if self.application.large_heap.is_none() {
+            self.application.large_heap = library.application.large_heap;
+        }
+        if self.application.supports_rtl.is_none() {
+            self.application.supports_rtl = library.application.supports_rtl;
+        }
+        if self.application.allow_backup.is_none() {
+            self.application.allow_backup = library.application.allow_backup;
+        }
+        if self.application.full_backup_content.is_none() {
+            self.application.full_backup_content = library.application.full_backup_content.clone();
+        }
+        if self.application.data_extraction_rules.is_none() {
+            self.application.data_extraction_rules =
+                library.application.data_extraction_rules.clone();
+        }
+        if self.application.preserve_legacy_external_storage.is_none() {
+            self.application.preserve_legacy_external_storage =
+                library.application.preserve_legacy_external_storage;
+        }
+        if self.application.app_category.is_none() {
+            self.application.app_category = library.application.app_category.clone();
+        }
+        if self.application.locale_config.is_none() {
+            self.application.locale_config = library.application.locale_config.clone();
+        }
 
         for uses_library in &library.application.uses_library {
             if !self
@@ -308,6 +334,11 @@ impl AndroidManifest {
             }
             for intent in &queries.intent {
                 target.intent.push(intent.clone());
+            }
+            for permission in &queries.permission {
+                if !target.permission.iter().any(|p| p.name == permission.name) {
+                    target.permission.push(permission.clone());
+                }
             }
         }
     }
@@ -569,6 +600,17 @@ pub fn parse_library_manifest(xml: &str) -> Result<LibraryManifest, String> {
                     get(&attrs, "appComponentFactory").map(str::to_owned);
                 manifest.application.network_security_config =
                     get(&attrs, "networkSecurityConfig").map(str::to_owned);
+                manifest.application.large_heap = flag(&attrs, "largeHeap");
+                manifest.application.supports_rtl = flag(&attrs, "supportsRtl");
+                manifest.application.allow_backup = flag(&attrs, "allowBackup");
+                manifest.application.full_backup_content =
+                    get(&attrs, "fullBackupContent").map(str::to_owned);
+                manifest.application.data_extraction_rules =
+                    get(&attrs, "dataExtractionRules").map(str::to_owned);
+                manifest.application.preserve_legacy_external_storage =
+                    flag(&attrs, "preserveLegacyExternalStorage");
+                manifest.application.app_category = get(&attrs, "appCategory").map(str::to_owned);
+                manifest.application.locale_config = get(&attrs, "localeConfig").map(str::to_owned);
             }
             ("application", "uses-library") => {
                 manifest.application.uses_library.push(UsesLibrary {
@@ -589,6 +631,13 @@ pub fn parse_library_manifest(xml: &str) -> Result<LibraryManifest, String> {
                     q.provider.push(QueryProvider {
                         authorities: get(&attrs, "authorities").unwrap_or_default().to_owned(),
                         name: get(&attrs, "name").map(str::to_owned),
+                    });
+                }
+            }
+            ("queries", "permission") => {
+                if let Some(q) = queries.as_mut() {
+                    q.permission.push(Package {
+                        name: named(&attrs),
                     });
                 }
             }
@@ -618,6 +667,16 @@ pub fn parse_library_manifest(xml: &str) -> Result<LibraryManifest, String> {
                     state_not_needed: flag(&attrs, "stateNotNeeded"),
                     resizeable_activity: flag(&attrs, "resizeableActivity"),
                     always_retain_task_state: flag(&attrs, "alwaysRetainTaskState"),
+                    window_soft_input_mode: get(&attrs, "windowSoftInputMode").map(str::to_owned),
+                    task_affinity: get(&attrs, "taskAffinity").map(str::to_owned),
+                    finish_on_task_launch: flag(&attrs, "finishOnTaskLaunch"),
+                    clear_task_on_launch: flag(&attrs, "clearTaskOnLaunch"),
+                    allow_task_reparenting: flag(&attrs, "allowTaskReparenting"),
+                    auto_remove_from_recents: flag(&attrs, "autoRemoveFromRecents"),
+                    supports_picture_in_picture: flag(&attrs, "supportsPictureInPicture"),
+                    document_launch_mode: get(&attrs, "documentLaunchMode").map(str::to_owned),
+                    lock_task_mode: get(&attrs, "lockTaskMode").map(str::to_owned),
+                    relaunch_on_rotation: flag(&attrs, "relaunchOnRotation"),
                     tools_node: get(&attrs, "node").map(str::to_owned),
                     meta_data: Vec::new(),
                     intent_filter: Vec::new(),
@@ -653,6 +712,9 @@ pub fn parse_library_manifest(xml: &str) -> Result<LibraryManifest, String> {
                     process: get(&attrs, "process").map(str::to_owned),
                     description: get(&attrs, "description").map(str::to_owned),
                     direct_boot_aware: flag(&attrs, "directBootAware"),
+                    stop_with_task: flag(&attrs, "stopWithTask"),
+                    isolated_process: flag(&attrs, "isolatedProcess"),
+                    use_app_zygote: flag(&attrs, "useAppZygote"),
                     tools_node: get(&attrs, "node").map(str::to_owned),
                     meta_data: Vec::new(),
                     intent_filter: Vec::new(),
@@ -685,6 +747,9 @@ pub fn parse_library_manifest(xml: &str) -> Result<LibraryManifest, String> {
                     multiprocess: flag(&attrs, "multiprocess"),
                     process: get(&attrs, "process").map(str::to_owned),
                     grant_uri_permissions: flag(&attrs, "grantUriPermissions"),
+                    permission: get(&attrs, "permission").map(str::to_owned),
+                    read_permission: get(&attrs, "readPermission").map(str::to_owned),
+                    write_permission: get(&attrs, "writePermission").map(str::to_owned),
                     direct_boot_aware: flag(&attrs, "directBootAware"),
                     tools_node: get(&attrs, "node").map(str::to_owned),
                     meta_data: Vec::new(),
@@ -709,6 +774,7 @@ pub fn parse_library_manifest(xml: &str) -> Result<LibraryManifest, String> {
                     label: get(&attrs, "label").map(str::to_owned),
                     icon: get(&attrs, "icon").map(str::to_owned),
                     direct_boot_aware: flag(&attrs, "directBootAware"),
+                    process: get(&attrs, "process").map(str::to_owned),
                     tools_node: get(&attrs, "node").map(str::to_owned),
                     meta_data: Vec::new(),
                     intent_filter: Vec::new(),
@@ -851,6 +917,46 @@ pub struct Application {
         skip_serializing_if = "Option::is_none"
     )]
     pub install_location: Option<String>,
+    #[serde(
+        rename(serialize = "@android:largeHeap"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub large_heap: Option<bool>,
+    #[serde(
+        rename(serialize = "@android:supportsRtl"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub supports_rtl: Option<bool>,
+    #[serde(
+        rename(serialize = "@android:allowBackup"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub allow_backup: Option<bool>,
+    #[serde(
+        rename(serialize = "@android:fullBackupContent"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub full_backup_content: Option<String>,
+    #[serde(
+        rename(serialize = "@android:dataExtractionRules"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub data_extraction_rules: Option<String>,
+    #[serde(
+        rename(serialize = "@android:preserveLegacyExternalStorage"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub preserve_legacy_external_storage: Option<bool>,
+    #[serde(
+        rename(serialize = "@android:appCategory"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub app_category: Option<String>,
+    #[serde(
+        rename(serialize = "@android:localeConfig"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub locale_config: Option<String>,
 
     #[serde(rename(serialize = "meta-data"))]
     #[serde(default)]
@@ -897,6 +1003,14 @@ impl Default for Application {
             request_legacy_external_storage: None,
             allow_native_heap_pointer_tagging: None,
             install_location: None,
+            large_heap: None,
+            supports_rtl: None,
+            allow_backup: None,
+            full_backup_content: None,
+            data_extraction_rules: None,
+            preserve_legacy_external_storage: None,
+            app_category: None,
+            locale_config: None,
             meta_data: Vec::new(),
             app_component_factory: None,
             uses_library: Vec::new(),
@@ -1004,6 +1118,56 @@ pub struct Activity {
         skip_serializing_if = "Option::is_none"
     )]
     pub always_retain_task_state: Option<bool>,
+    #[serde(
+        rename(serialize = "@android:windowSoftInputMode"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub window_soft_input_mode: Option<String>,
+    #[serde(
+        rename(serialize = "@android:taskAffinity"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub task_affinity: Option<String>,
+    #[serde(
+        rename(serialize = "@android:finishOnTaskLaunch"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub finish_on_task_launch: Option<bool>,
+    #[serde(
+        rename(serialize = "@android:clearTaskOnLaunch"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub clear_task_on_launch: Option<bool>,
+    #[serde(
+        rename(serialize = "@android:allowTaskReparenting"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub allow_task_reparenting: Option<bool>,
+    #[serde(
+        rename(serialize = "@android:autoRemoveFromRecents"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub auto_remove_from_recents: Option<bool>,
+    #[serde(
+        rename(serialize = "@android:supportsPictureInPicture"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub supports_picture_in_picture: Option<bool>,
+    #[serde(
+        rename(serialize = "@android:documentLaunchMode"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub document_launch_mode: Option<String>,
+    #[serde(
+        rename(serialize = "@android:lockTaskMode"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub lock_task_mode: Option<String>,
+    #[serde(
+        rename(serialize = "@android:relaunchOnRotation"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub relaunch_on_rotation: Option<bool>,
 
     #[serde(rename(serialize = "meta-data"))]
     #[serde(default)]
@@ -1030,6 +1194,16 @@ impl Default for Activity {
             state_not_needed: None,
             resizeable_activity: None,
             always_retain_task_state: None,
+            window_soft_input_mode: None,
+            task_affinity: None,
+            finish_on_task_launch: None,
+            clear_task_on_launch: None,
+            allow_task_reparenting: None,
+            auto_remove_from_recents: None,
+            supports_picture_in_picture: None,
+            document_launch_mode: None,
+            lock_task_mode: None,
+            relaunch_on_rotation: None,
             tools_node: None,
             meta_data: Default::default(),
             intent_filter: Default::default(),
@@ -1098,6 +1272,21 @@ pub struct Service {
         skip_serializing_if = "Option::is_none"
     )]
     pub direct_boot_aware: Option<bool>,
+    #[serde(
+        rename(serialize = "@android:stopWithTask"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub stop_with_task: Option<bool>,
+    #[serde(
+        rename(serialize = "@android:isolatedProcess"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub isolated_process: Option<bool>,
+    #[serde(
+        rename(serialize = "@android:useAppZygote"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub use_app_zygote: Option<bool>,
 
     #[serde(rename(serialize = "meta-data"))]
     #[serde(default)]
@@ -1217,6 +1406,11 @@ pub struct Receiver {
         skip_serializing_if = "Option::is_none"
     )]
     pub direct_boot_aware: Option<bool>,
+    #[serde(
+        rename(serialize = "@android:process"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub process: Option<String>,
 
     #[serde(rename(serialize = "meta-data"))]
     #[serde(default)]
@@ -1573,6 +1767,21 @@ pub struct Provider {
         skip_serializing_if = "Option::is_none"
     )]
     pub grant_uri_permissions: Option<bool>,
+    #[serde(
+        rename(serialize = "@android:permission"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub permission: Option<String>,
+    #[serde(
+        rename(serialize = "@android:readPermission"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub read_permission: Option<String>,
+    #[serde(
+        rename(serialize = "@android:writePermission"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub write_permission: Option<String>,
     #[serde(rename(serialize = "meta-data"), default)]
     pub meta_data: Vec<MetaData>,
 }
@@ -1586,6 +1795,8 @@ pub struct Queries {
     pub intent: Vec<IntentFilter>,
     #[serde(default)]
     pub provider: Vec<QueryProvider>,
+    #[serde(default)]
+    pub permission: Vec<Package>,
 }
 
 /// Android [uses-sdk element](https://developer.android.com/guide/topics/manifest/uses-sdk-element).
@@ -1733,6 +1944,118 @@ mod tests {
         let xml = quick_xml::se::to_string(&application).unwrap();
         assert!(xml.contains(r#"android:enableOnBackInvokedCallback="true""#));
     }
+
+    #[test]
+    fn application_optional_attributes_serialize() {
+        let application: Application = toml::from_str(
+            r#"
+            large_heap = true
+            supports_rtl = true
+            allow_backup = false
+            full_backup_content = "@xml/backup_rules"
+            data_extraction_rules = "@xml/data_extraction_rules"
+            preserve_legacy_external_storage = true
+            app_category = "video"
+            locale_config = "@xml/locales_config"
+        "#,
+        )
+        .unwrap();
+        let xml = quick_xml::se::to_string(&application).unwrap();
+        for expected in [
+            r#"android:largeHeap="true""#,
+            r#"android:supportsRtl="true""#,
+            r#"android:allowBackup="false""#,
+            r#"android:fullBackupContent="@xml/backup_rules""#,
+            r#"android:dataExtractionRules="@xml/data_extraction_rules""#,
+            r#"android:preserveLegacyExternalStorage="true""#,
+            r#"android:appCategory="video""#,
+            r#"android:localeConfig="@xml/locales_config""#,
+        ] {
+            assert!(xml.contains(expected), "{expected} missing from {xml}");
+        }
+    }
+
+    #[test]
+    fn component_optional_attributes_serialize() {
+        let activity: Activity = toml::from_str(
+            r#"
+            name = ".Main"
+            window_soft_input_mode = "adjustResize"
+            task_affinity = "com.example.task"
+            finish_on_task_launch = true
+            clear_task_on_launch = true
+            allow_task_reparenting = true
+            auto_remove_from_recents = true
+            supports_picture_in_picture = true
+            document_launch_mode = "always"
+            lock_task_mode = "insignificant"
+            relaunch_on_rotation = true
+        "#,
+        )
+        .unwrap();
+        let xml = quick_xml::se::to_string(&activity).unwrap();
+        for expected in [
+            r#"android:windowSoftInputMode="adjustResize""#,
+            r#"android:taskAffinity="com.example.task""#,
+            r#"android:finishOnTaskLaunch="true""#,
+            r#"android:clearTaskOnLaunch="true""#,
+            r#"android:allowTaskReparenting="true""#,
+            r#"android:autoRemoveFromRecents="true""#,
+            r#"android:supportsPictureInPicture="true""#,
+            r#"android:documentLaunchMode="always""#,
+            r#"android:lockTaskMode="insignificant""#,
+            r#"android:relaunchOnRotation="true""#,
+        ] {
+            assert!(xml.contains(expected), "{expected} missing from {xml}");
+        }
+
+        let service: Service = toml::from_str(
+            r#"
+            name = ".Sync"
+            stop_with_task = true
+            isolated_process = true
+            use_app_zygote = true
+        "#,
+        )
+        .unwrap();
+        let xml = quick_xml::se::to_string(&service).unwrap();
+        for expected in [
+            r#"android:stopWithTask="true""#,
+            r#"android:isolatedProcess="true""#,
+            r#"android:useAppZygote="true""#,
+        ] {
+            assert!(xml.contains(expected), "{expected} missing from {xml}");
+        }
+
+        let receiver: Receiver = toml::from_str(
+            r#"
+            name = ".Boot"
+            process = ":remote"
+        "#,
+        )
+        .unwrap();
+        let xml = quick_xml::se::to_string(&receiver).unwrap();
+        assert!(xml.contains(r#"android:process=":remote""#), "{xml}");
+
+        let provider: Provider = toml::from_str(
+            r#"
+            name = ".Files"
+            authorities = "com.example.files"
+            permission = "com.example.permission"
+            read_permission = "com.example.read"
+            write_permission = "com.example.write"
+        "#,
+        )
+        .unwrap();
+        let xml = quick_xml::se::to_string(&provider).unwrap();
+        for expected in [
+            r#"android:permission="com.example.permission""#,
+            r#"android:readPermission="com.example.read""#,
+            r#"android:writePermission="com.example.write""#,
+        ] {
+            assert!(xml.contains(expected), "{expected} missing from {xml}");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1828,12 +2151,58 @@ mod library_manifest_tests {
             package: "com.example.app".into(),
             ..Default::default()
         };
-        app.application.network_security_config =
-            Some("@xml/app_network_security_config".into());
+        app.application.network_security_config = Some("@xml/app_network_security_config".into());
         app.merge_library(&library, "com.example.app");
         assert_eq!(
             app.application.network_security_config.as_deref(),
             Some("@xml/app_network_security_config")
+        );
+    }
+
+    #[test]
+    fn optional_attributes_survive_parsing_and_merging() {
+        let library = parse_library_manifest(
+            r#"
+            <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                <queries>
+                    <permission android:name="android.permission.BLUETOOTH_SCAN" />
+                </queries>
+                <application
+                    android:dataExtractionRules="@xml/lib_data_extraction_rules"
+                    android:largeHeap="true">
+                    <service android:name=".Sync" android:stopWithTask="true" />
+                    <provider
+                        android:name=".Files"
+                        android:authorities="androidx.lib.files"
+                        android:readPermission="androidx.lib.READ" />
+                    <receiver android:name=".Remote" android:process=":remote" />
+                </application>
+            </manifest>
+        "#,
+        )
+        .unwrap();
+        assert!(library.unmodelled.is_empty());
+        let mut app = AndroidManifest::default();
+        app.merge_library(&library.manifest, "com.example.app");
+        assert_eq!(
+            app.application.data_extraction_rules.as_deref(),
+            Some("@xml/lib_data_extraction_rules")
+        );
+        assert_eq!(app.application.large_heap, Some(true));
+        assert_eq!(app.application.service[0].stop_with_task, Some(true));
+        assert_eq!(
+            app.application.provider[0].read_permission.as_deref(),
+            Some("androidx.lib.READ")
+        );
+        assert_eq!(
+            app.application.receiver[0].process.as_deref(),
+            Some(":remote")
+        );
+        let queries = app.queries.expect("queries merged");
+        assert_eq!(queries.permission.len(), 1);
+        assert_eq!(
+            queries.permission[0].name,
+            "android.permission.BLUETOOTH_SCAN"
         );
     }
 

@@ -375,6 +375,25 @@ uses_cleartext_traffic = true
 # OnBackInvokedCallback (Android 13) and OnBackAnimationCallback (Android 14).
 enable_on_back_invoked_callback = true
 
+# See https://developer.android.com/guide/topics/manifest/application-element#largeHeap
+large_heap = true
+
+# See https://developer.android.com/guide/topics/manifest/application-element#supportsRtl
+supports_rtl = true
+
+# See https://developer.android.com/guide/topics/manifest/application-element#allowBackup
+allow_backup = true
+
+# See https://developer.android.com/guide/topics/manifest/application-element#fullBackupContent
+full_backup_content = "@xml/backup_rules"
+
+# See https://developer.android.com/guide/topics/manifest/application-element#dataExtractionRules
+data_extraction_rules = "@xml/data_extraction_rules"
+
+# Accept a broader locale selection in the app's resources.
+# See https://developer.android.com/guide/topics/manifest/application-element#localeConfig
+locale_config = "@xml/locales_config"
+
 # See https://developer.android.com/guide/topics/manifest/application-element#requestLegacyExternalStorage
 request_legacy_external_storage = true
 
