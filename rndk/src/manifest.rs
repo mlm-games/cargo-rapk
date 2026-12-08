@@ -796,17 +796,17 @@ pub fn parse_library_manifest(xml: &str) -> Result<LibraryManifest, String> {
                     ..Default::default()
                 })
             }
-            ("intent-filter", "action") => {
+            ("intent-filter" | "intent", "action") => {
                 if let Some(f) = filter.as_mut() {
                     f.actions.extend(intent_filter_attrs(&attrs));
                 }
             }
-            ("intent-filter", "category") => {
+            ("intent-filter" | "intent", "category") => {
                 if let Some(f) = filter.as_mut() {
                     f.categories.extend(intent_filter_attrs(&attrs));
                 }
             }
-            ("intent-filter", "data") => {
+            ("intent-filter" | "intent", "data") => {
                 if let Some(f) = filter.as_mut() {
                     f.data.push(IntentFilterData {
                         scheme: get(&attrs, "scheme").map(str::to_owned),
@@ -2166,6 +2166,10 @@ mod library_manifest_tests {
             <manifest xmlns:android="http://schemas.android.com/apk/res/android">
                 <queries>
                     <permission android:name="android.permission.BLUETOOTH_SCAN" />
+                    <intent>
+                        <action android:name="org.unifiedpush.android.connector.DISTRIBUTOR" />
+                        <data android:scheme="unifiedpush" />
+                    </intent>
                 </queries>
                 <application
                     android:dataExtractionRules="@xml/lib_data_extraction_rules"
@@ -2203,6 +2207,15 @@ mod library_manifest_tests {
         assert_eq!(
             queries.permission[0].name,
             "android.permission.BLUETOOTH_SCAN"
+        );
+        assert_eq!(queries.intent.len(), 1);
+        assert_eq!(
+            queries.intent[0].actions,
+            ["org.unifiedpush.android.connector.DISTRIBUTOR"]
+        );
+        assert_eq!(
+            queries.intent[0].data[0].scheme.as_deref(),
+            Some("unifiedpush")
         );
     }
 
