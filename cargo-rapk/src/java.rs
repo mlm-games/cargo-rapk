@@ -260,6 +260,8 @@ pub(crate) fn compile_java_sources(
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
         kc_classpath.push(path_separator);
+        kc_classpath.push_str(&classes_dir.to_string_lossy());
+        kc_classpath.push(path_separator);
         kc_classpath.push_str(&classpath);
         kotlinc
             // Pinned so output doesn't follow kotlinc's default (already 1.8, made explicit).
