@@ -461,6 +461,10 @@ pub fn parse_library_manifest(xml: &str) -> Result<LibraryManifest, String> {
         get(attrs, name).and_then(|v| v.parse().ok())
     }
 
+    fn signed_number(attrs: &Attrs, name: &str) -> Option<i32> {
+        get(attrs, name).and_then(|v| v.parse().ok())
+    }
+
     fn named(attrs: &Attrs) -> String {
         get(attrs, "name").unwrap_or_default().to_owned()
     }
@@ -694,7 +698,7 @@ pub fn parse_library_manifest(xml: &str) -> Result<LibraryManifest, String> {
             }
             ("activity", "intent-filter") if is_start => {
                 filter = Some(IntentFilter {
-                    priority: number(&attrs, "priority"),
+                    priority: signed_number(&attrs, "priority"),
                     ..Default::default()
                 })
             }
@@ -732,7 +736,7 @@ pub fn parse_library_manifest(xml: &str) -> Result<LibraryManifest, String> {
             }
             ("service", "intent-filter") if is_start => {
                 filter = Some(IntentFilter {
-                    priority: number(&attrs, "priority"),
+                    priority: signed_number(&attrs, "priority"),
                     ..Default::default()
                 })
             }
@@ -792,7 +796,7 @@ pub fn parse_library_manifest(xml: &str) -> Result<LibraryManifest, String> {
             }
             ("receiver", "intent-filter") | ("queries", "intent") if is_start => {
                 filter = Some(IntentFilter {
-                    priority: number(&attrs, "priority"),
+                    priority: signed_number(&attrs, "priority"),
                     ..Default::default()
                 })
             }
@@ -1483,7 +1487,7 @@ pub struct IntentFilter {
         rename(serialize = "@android:priority"),
         skip_serializing_if = "Option::is_none"
     )]
-    pub priority: Option<u32>,
+    pub priority: Option<i32>,
 }
 
 fn serialize_actions<S>(actions: &[String], serializer: S) -> Result<S::Ok, S::Error>
@@ -2122,6 +2126,33 @@ mod library_manifest_tests {
         );
         assert_eq!(app.application.receiver.len(), 1);
         assert_eq!(app.application.activity.len(), 2); // library's + the default
+    }
+
+    #[test]
+    fn negative_intent_filter_priority_survives_merge() {
+        let library = parse_library_manifest(
+            r#"<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="androidx.lib">
+                <application>
+                    <receiver android:name=".Push" android:exported="true">
+                        <intent-filter android:priority="-500">
+                            <action android:name="org.unifiedpush.android.connector.MESSAGE" />
+                        </intent-filter>
+                    </receiver>
+                </application>
+            </manifest>"#,
+        )
+        .expect("library parses")
+        .manifest;
+        let mut app = AndroidManifest {
+            package: "com.example.app".into(),
+            ..Default::default()
+        };
+        app.merge_library(&library, "com.example.app");
+        assert_eq!(app.application.receiver.len(), 1);
+        assert_eq!(app.application.receiver[0].intent_filter.len(), 1);
+        assert_eq!(app.application.receiver[0].intent_filter[0].priority, Some(-500));
+        let xml = quick_xml::se::to_string(&app).expect("serializes");
+        assert!(xml.contains(r#"android:priority="-500""#), "{xml}");
     }
 
     #[test]
