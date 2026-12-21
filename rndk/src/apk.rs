@@ -578,11 +578,13 @@ impl<'a> UnalignedApk<'a> {
             let opts: FileOptions<'_, ExtendedFileOptions> = FileOptions::default()
                 .compression_method(method)
                 .last_modified_time(dos_time);
-            // Map entries to correct AAB paths
-            let aab_entry = if entry == "base/classes.dex" {
-                "base/dex/classes.dex".to_string()
-            } else {
-                entry.clone()
+            // Map entries to correct AAB paths. Every dex, not just the
+            // first one, belongs in `base/dex/`: bundletool only allows
+            // module files in pre-defined directories, and a multi-dex
+            // build leaves `classes2.dex` et al. at the module root.
+            let aab_entry = match (ext, Path::new(&rel_src).file_name()) {
+                ("dex", Some(name)) => format!("base/dex/{}", name.to_string_lossy()),
+                _ => entry.clone(),
             };
             zip.start_file(&aab_entry, opts).map_err(zip_to_io)?;
             let mut f = fs::File::open(&src)?;
