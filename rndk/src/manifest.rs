@@ -275,6 +275,22 @@ impl AndroidManifest {
             self.application.activity.push(activity);
         }
 
+        for alias in &library.application.activity_alias {
+            if self
+                .application
+                .activity_alias
+                .iter()
+                .any(|a| a.name == alias.name)
+            {
+                continue;
+            }
+            let mut alias = alias.clone();
+            alias.name = substitute_application_id(&alias.name, application_id);
+            alias.target_activity =
+                substitute_application_id(&alias.target_activity, application_id);
+            self.application.activity_alias.push(alias);
+        }
+
         for service in &library.application.service {
             if removed(service.tools_node.as_deref()) {
                 continue;
@@ -488,6 +504,7 @@ pub fn parse_library_manifest(xml: &str) -> Result<LibraryManifest, String> {
     let mut manifest = AndroidManifest::default();
     let mut path: Vec<String> = Vec::new();
     let mut activity: Option<Activity> = None;
+    let mut activity_alias: Option<ActivityAlias> = None;
     let mut service: Option<Service> = None;
     let mut provider: Option<Provider> = None;
     let mut receiver: Option<Receiver> = None;
@@ -526,6 +543,11 @@ pub fn parse_library_manifest(xml: &str) -> Result<LibraryManifest, String> {
                             manifest.application.activity.push(done);
                         }
                     }
+                    Some("activity-alias") => {
+                        if let Some(done) = activity_alias.take() {
+                            manifest.application.activity_alias.push(done);
+                        }
+                    }
                     Some("service") => {
                         if let Some(done) = service.take() {
                             manifest.application.service.push(done);
@@ -547,6 +569,11 @@ pub fn parse_library_manifest(xml: &str) -> Result<LibraryManifest, String> {
                                 "activity" => {
                                     if let Some(activity) = activity.as_mut() {
                                         activity.intent_filter.push(done);
+                                    }
+                                }
+                                "activity-alias" => {
+                                    if let Some(alias) = activity_alias.as_mut() {
+                                        alias.intent_filter.push(done);
                                     }
                                 }
                                 "service" => {
@@ -689,6 +716,23 @@ pub fn parse_library_manifest(xml: &str) -> Result<LibraryManifest, String> {
                     activity = Some(built);
                 } else {
                     manifest.application.activity.push(built);
+                }
+            }
+            ("application", "activity-alias") => {
+                let built = ActivityAlias {
+                    name: named(&attrs),
+                    target_activity: get(&attrs, "targetActivity").unwrap_or_default().to_owned(),
+                    enabled: enabled(&attrs),
+                    exported: flag(&attrs, "exported"),
+                    icon: get(&attrs, "icon").map(str::to_owned),
+                    round_icon: get(&attrs, "roundIcon").map(str::to_owned),
+                    label: get(&attrs, "label").map(str::to_owned),
+                    intent_filter: Vec::new(),
+                };
+                if is_start {
+                    activity_alias = Some(built);
+                } else {
+                    manifest.application.activity_alias.push(built);
                 }
             }
             ("activity", "meta-data") => {
@@ -976,6 +1020,9 @@ pub struct Application {
     #[serde(default = "default_activities")]
     #[serde(deserialize_with = "deserialize_activities")]
     pub activity: Vec<Activity>,
+    #[serde(rename(serialize = "activity-alias"))]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub activity_alias: Vec<ActivityAlias>,
     #[serde(default)]
     #[serde(deserialize_with = "deserialize_services")]
     pub service: Vec<Service>,
@@ -1019,6 +1066,7 @@ impl Default for Application {
             app_component_factory: None,
             uses_library: Vec::new(),
             activity: default_activities(),
+            activity_alias: Vec::new(),
             service: Vec::new(),
             receiver: Vec::new(),
             provider: Vec::new(),
@@ -1213,6 +1261,43 @@ impl Default for Activity {
             intent_filter: Default::default(),
         }
     }
+}
+
+/// Android [activity-alias element](https://developer.android.com/guide/topics/manifest/activity-alias-element).
+#[derive(Clone, Debug, Deserialize, Serialize, Default)]
+pub struct ActivityAlias {
+    #[serde(rename(serialize = "@android:name"), default)]
+    pub name: String,
+    #[serde(rename(serialize = "@android:targetActivity"), default)]
+    pub target_activity: String,
+    #[serde(
+        rename(serialize = "@android:enabled"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub enabled: Option<Enabled>,
+    #[serde(
+        rename(serialize = "@android:exported"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub exported: Option<bool>,
+    #[serde(
+        rename(serialize = "@android:icon"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub icon: Option<String>,
+    #[serde(
+        rename(serialize = "@android:roundIcon"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub round_icon: Option<String>,
+    #[serde(
+        rename(serialize = "@android:label"),
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub label: Option<String>,
+    #[serde(rename(serialize = "intent-filter"))]
+    #[serde(default)]
+    pub intent_filter: Vec<IntentFilter>,
 }
 
 /// Android [service element](https://developer.android.com/guide/topics/manifest/service-element).
@@ -1950,6 +2035,40 @@ mod tests {
     }
 
     #[test]
+    fn activity_aliases_serialize_in_declared_order() {
+        let application: Application = toml::from_str(
+            r#"
+            [[activity_alias]]
+            name = "com.example.IconDefault"
+            target_activity = "com.example.Main"
+            enabled = true
+            exported = true
+            icon = "@mipmap/ic_launcher"
+            round_icon = "@mipmap/ic_launcher_round"
+
+            [[activity_alias]]
+            name = "com.example.IconBlue"
+            target_activity = "com.example.Main"
+            enabled = false
+            exported = true
+            icon = "@mipmap/ic_launcher_blue"
+            round_icon = "@mipmap/ic_launcher_blue"
+        "#,
+        )
+        .unwrap();
+        let xml = quick_xml::se::to_string(&application).unwrap();
+        for expected in [
+            r#"<activity-alias android:name="com.example.IconDefault" android:targetActivity="com.example.Main" android:enabled="true" android:exported="true" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"/>"#,
+            r#"<activity-alias android:name="com.example.IconBlue" android:targetActivity="com.example.Main" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_blue" android:roundIcon="@mipmap/ic_launcher_blue"/>"#,
+        ] {
+            assert!(xml.contains(expected), "{expected} missing from {xml}");
+        }
+        let default_index = xml.find("IconDefault").unwrap();
+        let blue_index = xml.find("IconBlue").unwrap();
+        assert!(default_index < blue_index, "{xml}");
+    }
+
+    #[test]
     fn application_optional_attributes_serialize() {
         let application: Application = toml::from_str(
             r#"
@@ -2150,7 +2269,10 @@ mod library_manifest_tests {
         app.merge_library(&library, "com.example.app");
         assert_eq!(app.application.receiver.len(), 1);
         assert_eq!(app.application.receiver[0].intent_filter.len(), 1);
-        assert_eq!(app.application.receiver[0].intent_filter[0].priority, Some(-500));
+        assert_eq!(
+            app.application.receiver[0].intent_filter[0].priority,
+            Some(-500)
+        );
         let xml = quick_xml::se::to_string(&app).expect("serializes");
         assert!(xml.contains(r#"android:priority="-500""#), "{xml}");
     }

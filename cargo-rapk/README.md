@@ -514,6 +514,24 @@ path = "/rust-windowing/android-ndk-rs/tree/master/cargo-rapk"
 path_prefix = "/rust-windowing/"
 mime_type = "image/jpeg"
 
+# See https://developer.android.com/guide/topics/manifest/activity-alias-element
+#
+# Note: there can be several .activity_alias entries. Entries are serialized in
+# the order they are declared.
+[[package.metadata.android.application.activity_alias]]
+name = "com.example.IconDefault"
+target_activity = "com.example.MainActivity"
+enabled = true
+exported = true
+icon = "@mipmap/ic_launcher"
+round_icon = "@mipmap/ic_launcher_round"
+label = "Example"
+
+# See https://developer.android.com/guide/topics/manifest/intent-filter-element
+[[package.metadata.android.application.activity_alias.intent_filter]]
+actions = ["android.intent.action.MAIN"]
+categories = ["android.intent.category.LAUNCHER"]
+
 # Set up reverse port forwarding through `adb reverse`, meaning that if the
 # Android device connects to `localhost` on port `1338` it will be routed to
 # the host on port `1338` instead. Source and destination ports can differ,

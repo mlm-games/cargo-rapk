@@ -485,6 +485,11 @@ impl<'a> ApkBuilder<'a> {
                 .intent_filter
                 .iter()
                 .any(|i| i.actions.iter().any(|f| f == "android.intent.action.MAIN"))
+        }) || manifest.application.activity_alias.iter().any(|alias| {
+            alias
+                .intent_filter
+                .iter()
+                .any(|i| i.actions.iter().any(|f| f == "android.intent.action.MAIN"))
         });
         if !has_main_action {
             let activity_index = manifest
