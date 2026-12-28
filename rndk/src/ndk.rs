@@ -401,18 +401,15 @@ impl Ndk {
         Ok(Command::new(self.platform_tool_path(tool)?))
     }
 
-    /// Highest installed SDK platform, used only for `android.jar` on the
-    /// Java/Kotlin classpath.
-    pub fn highest_supported_platform(&self) -> u32 {
-        self.platforms().iter().max().cloned().unwrap()
+    /// Highest installed SDK platform for `android.jar` (`javac`, `kotlinc`,
+    /// `aapt2 -I`), capped at 37. Independent of the NDK's native range.
+    pub fn default_target_platform(&self) -> u32 {
+        self.platforms().iter().max().cloned().unwrap().min(37)
     }
 
-    /// Default target SDK version: highest installed platform, clamped to the
-    /// NDK's native range and capped at 37.
-    pub fn default_target_platform(&self) -> u32 {
-        self.highest_supported_platform()
-            .min(self.max_ndk_platform)
-            .min(37)
+    /// Highest native API level the NDK supports, for compiling Rust sysroots.
+    pub fn max_ndk_platform(&self) -> u32 {
+        self.max_ndk_platform
     }
 
     pub fn platform_dir(&self, platform: u32) -> Result<PathBuf, NdkError> {
