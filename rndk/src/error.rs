@@ -39,12 +39,6 @@ pub enum NdkError {
         "No Android SDK platform found in `{0:?}`; install one with `sdkmanager \"platforms;android-NN\"`."
     )]
     NoPlatformFound(PathBuf),
-    #[error(
-        "None of the Android SDK platforms installed in `{0:?}` ({1}) are supported by this NDK, \
-        which supports platforms {2} to {3}. Install a supported platform with \
-        `sdkmanager \"platforms;android-{2}\"`."
-    )]
-    NoPlatformInRange(PathBuf, String, u32, u32),
     #[error("Platform `{0}` is not installed.")]
     PlatformNotFound(u32),
     #[error("Target is not supported.")]

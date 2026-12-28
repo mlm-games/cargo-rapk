@@ -129,7 +129,11 @@ pub struct Ndk {
     build_tools_version: String,
     /// `(major, minor, patch)` of the NDK's `Pkg.Revision`.
     version: (u32, u32, u32),
+    /// Installed Android SDK platform levels, independent of the NDK's
+    /// native target range.
     platforms: Vec<u32>,
+    /// Highest native API level the NDK supports (from `NDK_MAX_PLATFORM_LEVEL`).
+    max_ndk_platform: u32,
 }
 
 impl Ndk {
@@ -278,11 +282,7 @@ impl Ndk {
             .filter_map(|s| s.split_once(" := "))
             .collect();
 
-        let min_platform_level = ndk_platforms
-            .get("NDK_MIN_PLATFORM_LEVEL")
-            .and_then(|s| s.parse().ok())
-            .ok_or(NdkError::InvalidSemver)?;
-        let max_platform_level = ndk_platforms
+        let max_platform_level: u32 = ndk_platforms
             .get("NDK_MAX_PLATFORM_LEVEL")
             .and_then(|s| s.parse().ok())
             .ok_or(NdkError::InvalidSemver)?;
@@ -306,63 +306,19 @@ impl Ndk {
             return Err(NdkError::NoPlatformFound(platforms_dir));
         }
 
-        let warn_unusable = |label: &str, levels: Vec<u32>| {
-            if levels.is_empty() {
-                return;
-            }
-            let levels = levels
-                .into_iter()
-                .map(|l| l.to_string())
-                .collect::<Vec<_>>()
-                .join(", ");
-            eprintln!(
-                "warning: SDK has platforms ({levels}) {label} than the NDK supports \
-                 ({min_platform_level} to {max_platform_level})"
-            );
-        };
-        warn_unusable(
-            "older",
-            installed
-                .iter()
-                .copied()
-                .filter(|l| *l < min_platform_level)
-                .collect(),
-        );
-        warn_unusable(
-            "newer",
-            installed
-                .iter()
-                .copied()
-                .filter(|l| *l > max_platform_level)
-                .collect(),
-        );
-
-        let platforms: Vec<u32> = installed
-            .iter()
-            .copied()
-            .filter(|level| (min_platform_level..=max_platform_level).contains(level))
-            .collect();
-
-        if platforms.is_empty() {
-            return Err(NdkError::NoPlatformInRange(
-                platforms_dir,
-                installed
-                    .iter()
-                    .map(u32::to_string)
-                    .collect::<Vec<_>>()
-                    .join(", "),
-                min_platform_level,
-                max_platform_level,
-            ));
-        }
-
+        // Java/Kotlin compile against `android.jar` on the SDK, not against the
+        // NDK's native sysroots. Do not discard installed platforms outside the
+        // NDK range: a buildserver may install only a newer SDK platform, and
+        // `javac`/`kotlinc` work fine against it. Only the default native target
+        // is clamped to the NDK's range.
         Ok(Self {
             sdk_path,
             user_home,
             ndk_path,
             build_tools_version,
             version: (major, minor, patch),
-            platforms,
+            platforms: installed,
+            max_ndk_platform: max_platform_level,
         })
     }
 
@@ -445,14 +401,18 @@ impl Ndk {
         Ok(Command::new(self.platform_tool_path(tool)?))
     }
 
+    /// Highest installed SDK platform, used only for `android.jar` on the
+    /// Java/Kotlin classpath.
     pub fn highest_supported_platform(&self) -> u32 {
         self.platforms().iter().max().cloned().unwrap()
     }
 
-    /// Returns platform `36` as the default target SDK version, or lower when
-    /// the detected SDK does not support it yet.
+    /// Default target SDK version: highest installed platform, clamped to the
+    /// NDK's native range and capped at 37.
     pub fn default_target_platform(&self) -> u32 {
-        self.highest_supported_platform().min(37)
+        self.highest_supported_platform()
+            .min(self.max_ndk_platform)
+            .min(37)
     }
 
     pub fn platform_dir(&self, platform: u32) -> Result<PathBuf, NdkError> {
